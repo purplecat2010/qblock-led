@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arduino 聖誕燈條積木</title>
+<meta name="claude:search" content="用積木設計 Arduino WS2812 NeoPixel 燈條燈光的教學網頁，類似 micro:bit MakeCode 的燈條積木。左邊拖拉繁體中文積木，右邊直線燈條模擬器即時發光，並自動產生 Adafruit_NeoPixel 的 Arduino C++ 程式碼可複製到 Arduino IDE。內含聖誕樹閃爍、彩虹跑馬燈等範例與接線說明。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 溫暖、清楚的教室工具，給國中小學生與老師
+   IDEA: 一條真的 WS2812 燈條貼在夜裡的聖誕松樹旁——舞台是黑的，燈才亮
+   PICTURE: 右上的燈條模擬器：黑色軟板上一顆顆 5050 燈珠，發光有光暈
+   COLOUR and TYPE: 松綠 #0e2f22 為主、燈條黑舞台、聖誕紅 #d7263d 為按鈕、金 #f2b134 點綴；Noto Sans TC
+   LAYOUT: 頂列工具 → 左積木工作區 | 右(模擬器 上、程式碼/接線 下)；900px 以下上下堆疊 */
+:root{color-scheme:light dark;
+  --pine:#0e2f22;--pine2:#174a36;--red:#d7263d;--red2:#b01c30;--gold:#f2b134;
+  --bg:light-dark(#f4f6f3,#0c1410);--panel:light-dark(#ffffff,#121d18);--ink:light-dark(#14211b,#e7efe9);
+  --mute:light-dark(#5b6b62,#9db0a5);--line:light-dark(#dbe3dd,#25352d);--stage:#0a0d0c;--codebg:light-dark(#f6f8f6,#0f1713)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit}
+header{background:var(--pine);color:#fff;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:10px max(2vw,14px)}
+header h1{margin:0;font-size:22px;font-weight:900;line-height:1.1;letter-spacing:.02em;display:flex;align-items:center;gap:10px;margin-inline-end:auto}
+header h1 small{font-size:13px;font-weight:500;color:#b9d6c7}
+.tree{width:26px;height:30px;flex:none}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:var(--pine2);color:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.btn:hover{filter:brightness(1.12)}
+.btn:focus-visible,select:focus-visible,.tab:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn.run{background:var(--red)}.btn.stop{background:#33473d}
+.btn svg{width:16px;height:16px;fill:currentColor}
+header select{min-height:44px;border-radius:10px;border:1px solid #2e6249;background:var(--pine2);color:#fff;padding:0 10px;font-size:15px;font-weight:700}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,440px);min-height:0}
+#wsWrap{position:relative;min-height:0}
+#blockly{position:absolute;inset:0}
+.zoom{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.zoom button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#fff;color:#14211b;font-size:22px;font-weight:700;cursor:pointer;box-shadow:0 2px 6px #0002}
+aside{display:flex;flex-direction:column;min-height:0;border-inline-start:1px solid var(--line);background:var(--panel)}
+.stage{background:var(--stage);color:#cfe0d6;padding:16px 16px 14px;position:relative}
+.stage .meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:#9fb5a9;margin-bottom:12px}
+.stage .meta b{color:#fff;font-weight:700}
+.dotlive{display:inline-block;width:9px;height:9px;border-radius:50%;background:#55615b;margin-inline-end:6px;vertical-align:1px}
+.dotlive.on{background:#3ddc84;box-shadow:0 0 8px #3ddc84}
+#strip{display:flex;flex-wrap:wrap;row-gap:14px;max-height:46vh;overflow-y:auto;padding:4px 2px 2px}
+.px{width:38px;flex:none;background:#151817;border-block:2px solid #222826;display:flex;flex-direction:column;align-items:center;padding:6px 0 2px;position:relative}
+.px:first-child{border-start-start-radius:6px;border-end-start-radius:6px}
+.px::before{content:"";position:absolute;inset-inline-start:0;top:50%;width:1px;height:14px;margin-top:-14px;background:#3b3220}
+.chip{width:24px;height:24px;border-radius:4px;background:#e9e6dc;display:grid;place-items:center}
+.lens{width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#4a4a46,#23231f 70%);transition:background .05s}
+.idx{font:13px/1.3 "JetBrains Mono",monospace;color:#7d8c84;margin-top:3px}
+.hint{margin-top:12px;font-size:14px;color:var(--gold);min-height:1.4em}
+.tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--line)}
+.tab{min-height:44px;padding:0 14px;border:0;background:none;border-bottom:3px solid transparent;cursor:pointer;font-weight:700;color:var(--mute);font-size:15px}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
+.pane{flex:1;overflow:auto;padding:12px 14px 18px;min-height:0}
+.pane[hidden]{display:none}
+.codebar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:14px;color:var(--mute)}
+.codebar .btn{background:var(--red);min-height:40px}
+pre{margin:0;overflow-x:auto;background:var(--codebg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:13.5px/1.6 "JetBrains Mono",ui-monospace,monospace}
+.k{color:light-dark(#a3123a,#ff7a93);font-weight:600}.n{color:light-dark(#0b6b8a,#6cc7e8)}.c{color:light-dark(#6b7d73,#7f9488);font-style:italic}.p{color:light-dark(#7a4a00,#f2b134)}
+.wiring h3{font-size:17px;margin:14px 0 6px}.wiring h3:first-child{margin-top:4px}
+.wiring ol,.wiring ul{padding-inline-start:1.3em;margin:0}.wiring li{margin:4px 0}
+.wiring table{border-collapse:collapse;width:100%;font-size:15px;margin:6px 0}
+.wiring td,.wiring th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:start}
+.wiring svg{width:100%;height:auto;display:block;margin:8px 0;border-radius:10px;background:#0f1412}
+.note{font-size:14px;color:var(--mute)}
+.overlay{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:100;padding:16px}
+.overlay[hidden]{display:none}
+.box{background:var(--panel);color:var(--ink);border-radius:14px;padding:20px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 20px 60px #0007}
+.box h2{margin:0 0 10px;font-size:20px}
+.box textarea{width:100%;height:180px;border:1px solid var(--line);border-radius:8px;padding:8px;font:13px/1.5 "JetBrains Mono",monospace;background:var(--codebg);resize:vertical}
+.box .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:14px}
+.box .btn.alt{background:#5f6f67}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#14211b;color:#fff;padding:10px 18px;border-radius:999px;font-size:15px;z-index:120;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.blocklyToolboxDiv{padding-top:6px}
+@media(max-width:900px){
+  body{height:auto;min-height:100%}
+  main{grid-template-columns:1fr;grid-template-rows:62vh auto}
+  aside{border-inline-start:0;border-top:1px solid var(--line)}
+  .pane{max-height:none;overflow:visible}
+}
+@media(prefers-reduced-motion:reduce){.lens,.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1><svg class="tree" viewBox="0 0 26 30" aria-hidden="true"><path d="M13 1 3 12h5l-6 8h6l-5 6h20l-5-6h6l-6-8h5z" fill="#2f8a5c"/><rect x="11" y="26" width="4" height="4" fill="#7a4b2a"/><circle cx="9" cy="17" r="1.6" fill="#d7263d"/><circle cx="16" cy="12" r="1.6" fill="#f2b134"/><circle cx="17" cy="21" r="1.6" fill="#fff"/><circle cx="13" cy="2" r="2" fill="#f2b134"/></svg>聖誕燈條積木<small>Arduino × NeoPixel</small></h1>
+  <button class="btn run" id="runBtn"><svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg><span>執行模擬</span></button>
+  <button class="btn stop" id="stopBtn"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/></svg>停止</button>
+  <select id="sample" aria-label="載入範例">
+    <option value="">範例程式…</option>
+    <option value="blink">聖誕樹紅綠閃爍</option>
+    <option value="rainbow">彩虹跑馬燈</option>
+    <option value="stars">隨機星光</option>
+    <option value="stack">由下往上點亮</option>
+    <option value="blank">空白(重新開始)</option>
+  </select>
+  <button class="btn" id="saveBtn">儲存</button>
+  <button class="btn" id="openBtn">開啟</button>
+</header>
+<main>
+  <div id="wsWrap">
+    <div id="blockly"></div>
+    <div class="zoom"><button id="zin" aria-label="放大">+</button><button id="zout" aria-label="縮小">−</button><button id="zfit" aria-label="置中" style="font-size:15px">⤢</button></div>
+  </div>
+  <aside>
+    <section class="stage" aria-label="燈條模擬器">
+      <div class="meta"><span><span class="dotlive" id="live"></span><b id="state">已停止</b></span><span>腳位 <b id="mPin">D6</b></span><span>燈數 <b id="mNum">30</b></span><span>亮度 <b id="mBri">255</b></span></div>
+      <div id="strip"></div>
+      <div class="hint" id="hint"></div>
+    </section>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tCode" aria-selected="true" aria-controls="pCode">Arduino 程式碼</button>
+      <button class="tab" role="tab" id="tWire" aria-selected="false" aria-controls="pWire">接線與上傳</button>
+    </div>
+    <div class="pane" id="pCode" role="tabpanel">
+      <div class="codebar"><span>貼到 Arduino IDE 即可上傳</span><button class="btn" id="copyBtn">複製程式碼</button></div>
+      <pre id="code"></pre>
+    </div>
+    <div class="pane wiring" id="pWire" role="tabpanel" hidden>
+      <h3>接線</h3>
+      <svg viewBox="0 0 400 150" role="img" aria-label="Arduino 與燈條接線圖">
+        <rect x="14" y="20" width="120" height="110" rx="8" fill="#1d6fa5"/><text x="74" y="80" fill="#fff" font-size="16" text-anchor="middle" font-weight="700">Arduino</text>
+        <g font-size="13" fill="#fff"><text x="140" y="44">D6</text><text x="140" y="84">5V</text><text x="140" y="124">GND</text></g>
+        <path d="M170 40H215" stroke="#3ddc84" stroke-width="3"/><rect x="215" y="33" width="34" height="14" rx="3" fill="#d9c49a"/><text x="232" y="28" fill="#cfe0d6" font-size="12" text-anchor="middle">330Ω</text><path d="M249 40H300" stroke="#3ddc84" stroke-width="3"/>
+        <path d="M170 80H300" stroke="#e5484d" stroke-width="3"/><path d="M175 120H300" stroke="#9aa5a0" stroke-width="3"/>
+        <rect x="300" y="18" width="90" height="116" rx="6" fill="#151817" stroke="#333"/>
+        <g font-size="12" fill="#cfe0d6"><text x="308" y="44">DIN</text><text x="308" y="84">5V</text><text x="308" y="124">GND</text></g>
+        <circle cx="365" cy="44" r="8" fill="#f2b134"/><circle cx="365" cy="84" r="8" fill="#d7263d"/><circle cx="365" cy="124" r="8" fill="#3ddc84"/>
+      </svg>
+      <table>
+        <tr><th>Arduino</th><th>燈條</th></tr>
+        <tr><td>D6(或積木設定的腳位)</td><td>DIN(資料輸入，看箭頭方向)</td></tr>
+        <tr><td>5V</td><td>5V / VCC</td></tr>
+        <tr><td>GND</td><td>GND</td></tr>
+      </table>
+      <ul class="note">
+        <li>資料線串一顆 300–500Ω 電阻，可保護第一顆燈。</li>
+        <li>5V 與 GND 之間並聯 1000µF 電容較穩定。</li>
+        <li>燈超過約 15 顆或亮度很高時，請改用外接 5V 電源，並與 Arduino 共地。</li>
+      </ul>
+      <h3>第一次上傳</h3>
+      <ol>
+        <li>Arduino IDE → 工具 → 管理程式庫，搜尋 <b>Adafruit NeoPixel</b> 並安裝。</li>
+        <li>按「複製程式碼」，貼到新的草稿碼(取代原本內容)。</li>
+        <li>選好開發板與序列埠，按「上傳」。</li>
+      </ol>
+      <h3>小提醒</h3>
+      <ul>
+        <li>設定燈的顏色之後，要用「顯示」積木，燈條才會真的亮。</li>
+        <li>燈的編號從 <b>0</b> 開始，最後一顆是「燈數 − 1」。</li>
+        <li>變數請用英文名稱，產生的程式碼比較好讀。</li>
+      </ul>
+    </div>
+  </aside>
+</main>
+<div class="overlay" id="modal" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h2 id="mTitle"></h2><div id="mBody"></div><div class="row" id="mBtns"></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/blockly@11.2.1/blockly.min.js"></script>
+<script src="https://unpkg.com/blockly@11.2.1/msg/zh-hant.js"></script>
+<script src="https://unpkg.com/@blockly/field-colour@5.0.12/dist/index.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const STORE = 'xmas-neopixel-blocks.v1';
+const C_STRUCT = '#2f8a5c', C_NP = '#d7263d', C_COLOR = '#d98a00', C_TIME = '#2a7ab0';
+
+/* ---------- 積木定義 ---------- */
+const hasColourField = typeof window.registerFieldColour === 'function';
+if (hasColourField) window.registerFieldColour();
+const NAMED = {RED:['紅',255,0,0],ORANGE:['橙',255,100,0],YELLOW:['黃',255,200,0],GREEN:['綠',0,255,0],CYAN:['青',0,200,255],BLUE:['藍',0,0,255],PURPLE:['紫',160,0,255],PINK:['粉紅',255,60,120],WHITE:['白',255,255,255],WARM:['暖白',255,160,60],BLACK:['黑(熄滅)',0,0,0]};
+const pinOpts = Array.from({length:12},(_, i)=>['D'+(i+2), String(i+2)]);
+const stmt = {previousStatement:null, nextStatement:null};
+Blockly.defineBlocksWithJsonArray([
+  {type:'arduino_setup', message0:'當開始時 (setup)', message1:'%1', args1:[{type:'input_statement',name:'DO'}], colour:C_STRUCT, hat:'cap', tooltip:'通電或重置後執行一次'},
+  {type:'arduino_loop', message0:'重複執行 (loop)', message1:'%1', args1:[{type:'input_statement',name:'DO'}], colour:C_STRUCT, hat:'cap', tooltip:'一直不斷重複執行'},
+  {type:'np_init', message0:'初始化燈條 腳位 %1 燈數 %2', args0:[{type:'field_dropdown',name:'PIN',options:pinOpts},{type:'field_number',name:'NUM',value:30,min:1,max:300,precision:1}], colour:C_NP, ...stmt, tooltip:'放在「當開始時」裡，設定燈條接在哪個腳位、有幾顆燈'},
+  {type:'np_brightness', message0:'設定亮度 %1 (0~255)', args0:[{type:'input_value',name:'VALUE',check:'Number'}], colour:C_NP, ...stmt},
+  {type:'np_set_pixel', message0:'第 %1 顆燈 設為 %2', args0:[{type:'input_value',name:'INDEX',check:'Number'},{type:'input_value',name:'COLOR'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'燈的編號從 0 開始'},
+  {type:'np_fill', message0:'全部燈設為 %1', args0:[{type:'input_value',name:'COLOR'}], colour:C_NP, ...stmt},
+  {type:'np_show', message0:'顯示 (更新燈條)', colour:C_NP, ...stmt, tooltip:'把設定好的顏色送到燈條，燈才會改變'},
+  {type:'np_clear', message0:'清除全部燈', colour:C_NP, ...stmt},
+  {type:'np_rainbow', message0:'彩虹 色相從 %1 到 %2', args0:[{type:'input_value',name:'FROM',check:'Number'},{type:'input_value',name:'TO',check:'Number'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'色相 0~360：0 紅、120 綠、240 藍'},
+  {type:'np_shift', message0:'燈光平移 %1 格', args0:[{type:'input_value',name:'N',check:'Number'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'往編號大的方向移動，空出來的燈熄滅；負數往回移'},
+  {type:'np_rotate', message0:'燈光旋轉 %1 格', args0:[{type:'input_value',name:'N',check:'Number'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'像跑馬燈一樣，最後一顆會繞回第 0 顆'},
+  {type:'np_num', message0:'燈數', output:'Number', colour:C_NP},
+  hasColourField
+    ? {type:'color_picker', message0:'%1', args0:[{type:'field_colour',name:'COLOR',colour:'#ff0000'}], output:null, colour:C_COLOR}
+    : {type:'color_picker', message0:'顏色 %1', args0:[{type:'field_input',name:'COLOR',text:'#ff0000'}], output:null, colour:C_COLOR},
+  {type:'color_named', message0:'顏色 %1', args0:[{type:'field_dropdown',name:'C',options:Object.entries(NAMED).map(([k,v])=>[v[0],k])}], output:null, colour:C_COLOR},
+  {type:'color_rgb', message0:'紅 %1 綠 %2 藍 %3', args0:['R','G','B'].map(n=>({type:'input_value',name:n,check:'Number'})), inputsInline:true, output:null, colour:C_COLOR, tooltip:'每個數值 0~255'},
+  {type:'color_hsv', message0:'色相 %1 飽和 %2 亮度 %3', args0:['H','S','V'].map(n=>({type:'input_value',name:n,check:'Number'})), inputsInline:true, output:null, colour:C_COLOR, tooltip:'色相 0~360，飽和與亮度 0~100'},
+  {type:'color_random', message0:'隨機顏色', output:null, colour:C_COLOR},
+  {type:'time_delay', message0:'等待 %1 毫秒', args0:[{type:'input_value',name:'MS',check:'Number'}], inputsInline:true, colour:C_TIME, ...stmt, tooltip:'1000 毫秒 = 1 秒'},
+  {type:'time_millis', message0:'開機後經過的毫秒', output:'Number', colour:C_TIME},
+  {type:'math_map', message0:'對應 %1 從 %2 ~ %3 到 %4 ~ %5', args0:['VALUE','FL','FH','TL','TH'].map(n=>({type:'input_value',name:n,check:'Number'})), inputsInline:true, output:'Number', style:'math_blocks'}
+]);
+
+/* ---------- Arduino C++ 產生器 ---------- */
+const O = {ATOMIC:0, CALL:1, UNARY:2, MULT:3, ADD:4, REL:6, EQ:7, AND:11, OR:12, ASSIGN:14, NONE:99};
+const ino = new Blockly.CodeGenerator('Arduino');
+ino.INDENT = '  ';
+ino.addReservedWords('setup,loop,strip,delay,millis,random,randomSeed,map,constrain,pow,abs,min,max,sq,sqrt,int,long,float,double,char,byte,bool,boolean,void,unsigned,signed,short,const,static,if,else,for,while,do,switch,case,default,break,continue,return,true,false,HIGH,LOW,INPUT,OUTPUT,LED_PIN,LED_COUNT,uint8_t,uint16_t,uint32_t,rainbowHue,shiftPixels,rotatePixels,new,delete,class,struct,this,auto,goto,sizeof,typedef,union,volatile,extern,inline,template,virtual,public,private,protected,operator,namespace,using,try,catch,throw,and,or,not,xor,String,Serial,A0');
+ino.init = function(ws){
+  Object.getPrototypeOf(this).init.call(this, ws);
+  if (!this.nameDB_) this.nameDB_ = new Blockly.Names(this.RESERVED_WORDS_); else this.nameDB_.reset();
+  this.nameDB_.setVariableMap(ws.getVariableMap());
+  this.nameDB_.populateVariables(ws);
+  this.flags = {}; this.initInfo = null; this.isInitialized = true;
+};
+ino.scrub_ = function(b, code, thisOnly){ const nb = b.nextConnection && b.nextConnection.targetBlock(); return code + (nb && !thisOnly ? this.blockToCode(nb) : ''); };
+ino.scrubNakedValue = line => line + ';\n';
+const V = (g, b, n, ord, d) => g.valueToCode(b, n, ord) || d;
+const hex2rgb = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || '') ; const v = m ? parseInt(m[1],16) : 0; return [v>>16&255, v>>8&255, v&255]; };
+const F = ino.forBlock;
+F.arduino_setup = F.arduino_loop = () => '';
+F.np_init = (b, g) => { g.initInfo = g.initInfo || {pin:b.getFieldValue('PIN'), n:b.getFieldValue('NUM')}; return 'strip.begin();\n'; };
+F.np_brightness = (b, g) => `strip.setBrightness(${V(g,b,'VALUE',O.NONE,'50')});\n`;
+F.np_set_pixel = (b, g) => `strip.setPixelColor(${V(g,b,'INDEX',O.NONE,'0')}, ${V(g,b,'COLOR',O.NONE,'0')});\n`;
+F.np_fill = (b, g) => `strip.fill(${V(g,b,'COLOR',O.NONE,'0')});\n`;
+F.np_show = () => 'strip.show();\n';
+F.np_clear = () => 'strip.clear();\n';
+F.np_rainbow = (b, g) => { g.flags.rainbow = 1; return `rainbowHue(${V(g,b,'FROM',O.NONE,'0')}, ${V(g,b,'TO',O.NONE,'360')});\n`; };
+F.np_shift = (b, g) => { g.flags.shift = 1; return `shiftPixels(${V(g,b,'N',O.NONE,'1')});\n`; };
+F.np_rotate = (b, g) => { g.flags.rotate = 1; return `rotatePixels(${V(g,b,'N',O.NONE,'1')});\n`; };
+F.np_num = () => ['strip.numPixels()', O.CALL];
+F.color_picker = b => ['strip.Color(' + hex2rgb(b.getFieldValue('COLOR')).join(', ') + ')', O.CALL];
+F.color_named = b => ['strip.Color(' + NAMED[b.getFieldValue('C')].slice(1).join(', ') + ')', O.CALL];
+F.color_rgb = (b, g) => [`strip.Color(${V(g,b,'R',O.NONE,'0')}, ${V(g,b,'G',O.NONE,'0')}, ${V(g,b,'B',O.NONE,'0')})`, O.CALL];
+F.color_hsv = (b, g) => [`strip.gamma32(strip.ColorHSV(${V(g,b,'H',O.MULT,'0')} * 182L, ${V(g,b,'S',O.MULT,'100')} * 255 / 100, ${V(g,b,'V',O.MULT,'100')} * 255 / 100))`, O.CALL];
+F.color_random = (b, g) => { g.flags.random = 1; return ['strip.gamma32(strip.ColorHSV(random(65536)))', O.CALL]; };
+F.time_delay = (b, g) => `delay(${V(g,b,'MS',O.NONE,'0')});\n`;
+F.time_millis = () => ['millis()', O.CALL];
+F.math_map = (b, g) => [`map(${['VALUE','FL','FH','TL','TH'].map(n=>V(g,b,n,O.NONE,'0')).join(', ')})`, O.CALL];
+F.math_number = b => { const n = Number(b.getFieldValue('NUM')); return [String(n), n < 0 ? O.UNARY : O.ATOMIC]; };
+F.math_arithmetic = (b, g) => {
+  const op = b.getFieldValue('OP'), t = {ADD:['+',O.ADD],MINUS:['-',O.ADD],MULTIPLY:['*',O.MULT],DIVIDE:['/',O.MULT]}[op];
+  if (!t) return [`pow(${V(g,b,'A',O.NONE,'0')}, ${V(g,b,'B',O.NONE,'0')})`, O.CALL];
+  return [`${V(g,b,'A',t[1],'0')} ${t[0]} ${V(g,b,'B',t[1] - 0.5,'0')}`, t[1]];
+};
+F.math_modulo = (b, g) => [`${V(g,b,'DIVIDEND',O.MULT,'0')} % ${V(g,b,'DIVISOR',O.MULT - 0.5,'1')}`, O.MULT];
+F.math_random_int = (b, g) => { g.flags.random = 1; return [`random(${V(g,b,'FROM',O.NONE,'0')}, ${V(g,b,'TO',O.ADD,'0')} + 1)`, O.CALL]; };
+F.math_constrain = (b, g) => [`constrain(${V(g,b,'VALUE',O.NONE,'0')}, ${V(g,b,'LOW',O.NONE,'0')}, ${V(g,b,'HIGH',O.NONE,'0')})`, O.CALL];
+F.math_change = (b, g) => `${g.getVariableName(b.getFieldValue('VAR'))} += ${V(g,b,'DELTA',O.ASSIGN,'0')};\n`;
+F.variables_get = (b, g) => [g.getVariableName(b.getFieldValue('VAR')), O.ATOMIC];
+F.variables_set = (b, g) => `${g.getVariableName(b.getFieldValue('VAR'))} = ${V(g,b,'VALUE',O.ASSIGN,'0')};\n`;
+F.logic_boolean = b => [b.getFieldValue('BOOL') === 'TRUE' ? 'true' : 'false', O.ATOMIC];
+F.logic_negate = (b, g) => ['!' + V(g,b,'BOOL',O.UNARY,'true'), O.UNARY];
+F.logic_compare = (b, g) => { const op = {EQ:'==',NEQ:'!=',LT:'<',LTE:'<=',GT:'>',GTE:'>='}[b.getFieldValue('OP')], ord = op === '==' || op === '!=' ? O.EQ : O.REL; return [`${V(g,b,'A',ord,'0')} ${op} ${V(g,b,'B',ord,'0')}`, ord]; };
+F.logic_operation = (b, g) => { const and = b.getFieldValue('OP') === 'AND', ord = and ? O.AND : O.OR; return [`${V(g,b,'A',ord,'false')} ${and ? '&&' : '||'} ${V(g,b,'B',ord,'false')}`, ord]; };
+F.controls_if = (b, g) => {
+  let code = '', n = 0;
+  do { code += (n ? ' else ' : '') + `if (${V(g,b,'IF'+n,O.NONE,'false')}) {\n${g.statementToCode(b,'DO'+n)}}`; n++; } while (b.getInput('IF'+n));
+  if (b.getInput('ELSE')) code += ` else {\n${g.statementToCode(b,'ELSE')}}`;
+  return code + '\n';
+};
+F.controls_repeat_ext = (b, g) => { const c = g.nameDB_.getDistinctName('count', Blockly.Names.NameType.VARIABLE); return `for (int ${c} = 0; ${c} < ${V(g,b,'TIMES',O.REL,'0')}; ${c}++) {\n${g.statementToCode(b,'DO')}}\n`; };
+F.controls_for = (b, g) => { const v = g.getVariableName(b.getFieldValue('VAR')), by = V(g,b,'BY',O.ASSIGN,'1'); return `for (${v} = ${V(g,b,'FROM',O.ASSIGN,'0')}; ${v} <= ${V(g,b,'TO',O.REL,'0')}; ${by === '1' ? v + '++' : v + ' += ' + by}) {\n${g.statementToCode(b,'DO')}}\n`; };
+F.controls_whileUntil = (b, g) => { let c = V(g,b,'BOOL', b.getFieldValue('MODE') === 'UNTIL' ? O.UNARY : O.NONE, 'false'); if (b.getFieldValue('MODE') === 'UNTIL') c = '!' + c; return `while (${c}) {\n${g.statementToCode(b,'DO')}}\n`; };
+F.controls_flow_statements = b => b.getFieldValue('FLOW') === 'BREAK' ? 'break;\n' : 'continue;\n';
+
+const HELPERS = {
+  rainbow: `// 彩虹：把色相 from~to(0~360)平均分給每一顆燈
+void rainbowHue(long from, long to) {
+  int n = strip.numPixels();
+  for (int i = 0; i < n; i++) {
+    long h = from + (to - from) * i / n;
+    h = ((h % 360) + 360) % 360;
+    strip.setPixelColor(i, strip.gamma32(strip.ColorHSV(h * 182L)));
+  }
+}`,
+  shift: `// 平移：k > 0 往編號大的方向移動，空出來的燈熄滅
+void shiftPixels(int k) {
+  int n = strip.numPixels();
+  uint8_t *p = strip.getPixels();
+  if (k >= n || k <= -n) { strip.clear(); return; }
+  if (k > 0) { memmove(p + k * 3, p, (n - k) * 3); memset(p, 0, k * 3); }
+  else if (k < 0) { k = -k; memmove(p, p + k * 3, (n - k) * 3); memset(p + (n - k) * 3, 0, k * 3); }
+}`,
+  rotate: `// 旋轉：像跑馬燈，最後一顆繞回第 0 顆
+void rotatePixels(int k) {
+  int n = strip.numPixels();
+  uint8_t *p = strip.getPixels();
+  k = ((k % n) + n) % n;
+  for (int r = 0; r < k; r++) {
+    uint8_t t0 = p[(n - 1) * 3], t1 = p[(n - 1) * 3 + 1], t2 = p[(n - 1) * 3 + 2];
+    memmove(p + 3, p, (n - 1) * 3);
+    p[0] = t0; p[1] = t1; p[2] = t2;
+  }
+}`
+};
+
+function genCpp(ws){
+  ino.init(ws);
+  const sB = ws.getBlocksByType('arduino_setup')[0], lB = ws.getBlocksByType('arduino_loop')[0];
+  const setup = sB ? ino.statementToCode(sB, 'DO') : '', loop = lB ? ino.statementToCode(lB, 'DO') : '';
+  const vars = ws.getVariableMap().getAllVariables().map(v => ino.getVariableName(v.getId()));
+  const info = ino.initInfo, out = ['// 由「聖誕燈條積木」產生', '#include <Adafruit_NeoPixel.h>', ''];
+  if (!info) out.push('// 提醒：請在「當開始時」放入「初始化燈條」積木');
+  out.push(`#define LED_PIN    ${info ? info.pin : 6}`, `#define LED_COUNT  ${info ? info.n : 30}`, 'Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);', '');
+  if (vars.length) out.push(...vars.map(v => `long ${v} = 0;`), '');
+  for (const k of ['rainbow','shift','rotate']) if (ino.flags[k]) out.push(HELPERS[k], '');
+  out.push('void setup() {', (ino.flags.random ? '  randomSeed(analogRead(A0));\n' : '') + setup.replace(/\n$/, ''), '}', '', 'void loop() {', loop.replace(/\n$/, ''), '}');
+  return {code: out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\{\n\n/g, '{\n'), info};
+}
+
+/* ---------- 模擬用 JavaScript 產生器 ---------- */
+const jsg = Blockly.JavaScript, JO = window.javascript.Order;
+jsg.addReservedWords('sim,__run');
+jsg.INFINITE_LOOP_TRAP = 'await sim.tick();\n';
+const J = jsg.forBlock;
+const JV = (g, b, n, d) => g.valueToCode(b, n, JO.NONE) || d;
+J.arduino_setup = J.arduino_loop = () => '';
+J.np_init = b => `sim.begin(${Number(b.getFieldValue('NUM'))}, ${Number(b.getFieldValue('PIN'))});\n`;
+J.np_brightness = (b, g) => `sim.setBrightness(${JV(g,b,'VALUE','50')});\n`;
+J.np_set_pixel = (b, g) => `sim.setPixel(${JV(g,b,'INDEX','0')}, ${JV(g,b,'COLOR','0')});\n`;
+J.np_fill = (b, g) => `sim.fill(${JV(g,b,'COLOR','0')});\n`;
+J.np_show = () => 'sim.show();\n';
+J.np_clear = () => 'sim.clear();\n';
+J.np_rainbow = (b, g) => `sim.rainbow(${JV(g,b,'FROM','0')}, ${JV(g,b,'TO','360')});\n`;
+J.np_shift = (b, g) => `sim.shift(${JV(g,b,'N','1')});\n`;
+J.np_rotate = (b, g) => `sim.rotate(${JV(g,b,'N','1')});\n`;
+J.np_num = () => ['sim.numPixels()', JO.FUNCTION_CALL];
+J.color_picker = b => ['0x' + hex2rgb(b.getFieldValue('COLOR')).map(x => x.toString(16).padStart(2,'0')).join(''), JO.ATOMIC];
+J.color_named = b => [`sim.color(${NAMED[b.getFieldValue('C')].slice(1).join(', ')})`, JO.FUNCTION_CALL];
+J.color_rgb = (b, g) => [`sim.color(${JV(g,b,'R','0')}, ${JV(g,b,'G','0')}, ${JV(g,b,'B','0')})`, JO.FUNCTION_CALL];
+J.color_hsv = (b, g) => [`sim.hsv(${JV(g,b,'H','0')}, ${JV(g,b,'S','100')}, ${JV(g,b,'V','100')})`, JO.FUNCTION_CALL];
+J.color_random = () => ['sim.hsv(sim.random(0, 359), 100, 100)', JO.FUNCTION_CALL];
+J.time_delay = (b, g) => `await sim.delay(${JV(g,b,'MS','0')});\n`;
+J.time_millis = () => ['sim.millis()', JO.FUNCTION_CALL];
+J.math_map = (b, g) => [`sim.map(${['VALUE','FL','FH','TL','TH'].map(n => JV(g,b,n,'0')).join(', ')})`, JO.FUNCTION_CALL];
+J.math_random_int = (b, g) => [`sim.random(${JV(g,b,'FROM','0')}, ${JV(g,b,'TO','0')})`, JO.FUNCTION_CALL];
+const jsArith = J.math_arithmetic;
+J.math_arithmetic = function(b, g){
+  if (b.getFieldValue('OP') === 'DIVIDE') return [`sim.div(${JV(g,b,'A','0')}, ${JV(g,b,'B','1')})`, JO.FUNCTION_CALL];
+  return jsArith.call(this, b, g);
+};
+J.controls_for = (b, g) => {
+  const v = g.getVariableName(b.getFieldValue('VAR'));
+  const body = g.addLoopTrap(g.statementToCode(b, 'DO'), b);
+  return `for (${v} = ${JV(g,b,'FROM','0')}; ${v} <= ${JV(g,b,'TO','0')}; ${v} += ${JV(g,b,'BY','1')}) {\n${body}}\n`;
+};
+
+function genJs(ws){
+  jsg.init(ws);
+  const sB = ws.getBlocksByType('arduino_setup')[0], lB = ws.getBlocksByType('arduino_loop')[0];
+  const setup = sB ? jsg.statementToCode(sB, 'DO') : '', loop = lB ? jsg.statementToCode(lB, 'DO') : '';
+  const vars = ws.getVariableMap().getAllVariables().map(v => jsg.getVariableName(v.getId()));
+  const defs = jsg.finish('');
+  return `${defs}\n${vars.map(v => v + ' = 0;').join('\n')}\n${setup}\nwhile (true) {\n${loop}  await sim.tick(true);\n}\n`;
+}
+
+/* ---------- 燈條模擬器 ---------- */
+const STOP = Symbol('stop');
+const view = {n:0, pin:6, bright:255, shown:[], els:[], dirty:false};
+function layoutStrip(n){
+  n = Math.max(0, Math.min(300, n | 0));
+  if (n === view.els.length) return;
+  $('strip').innerHTML = Array.from({length:n}, (_, i) => `<div class="px"><div class="chip"><div class="lens"></div></div><div class="idx">${i}</div></div>`).join('');
+  view.els = [...$('strip').querySelectorAll('.lens')];
+  view.shown = new Array(n).fill(0);
+  view.dirty = true; requestDraw();
+}
+function requestDraw(){ if (view.raf) return; view.raf = requestAnimationFrame(draw); }
+function draw(){
+  view.raf = 0;
+  const f = view.bright <= 0 ? 0 : Math.min(1, 0.3 + 0.7 * Math.sqrt(view.bright / 255));
+  view.els.forEach((el, i) => {
+    const c = view.shown[i] || 0;
+    if (!c || !f) { el.style.background = ''; el.style.boxShadow = ''; return; }
+    const r = Math.round((c >> 16 & 255) * f), g = Math.round((c >> 8 & 255) * f), b = Math.round((c & 255) * f);
+    const col = `rgb(${r},${g},${b})`, glow = Math.max(r, g, b) / 255;
+    el.style.background = `radial-gradient(circle at 40% 35%, #fff 0 12%, ${col} 45%)`;
+    el.style.boxShadow = `0 0 ${4 + 8 * glow}px ${1 + 3 * glow}px ${col}, 0 0 ${14 + 14 * glow}px rgba(${r},${g},${b},.55)`;
+  });
+  $('mPin').textContent = 'D' + view.pin; $('mNum').textContent = view.els.length; $('mBri').textContent = view.bright;
+}
+
+function hsv16(hue, sat, val){ // 與 Adafruit_NeoPixel::ColorHSV 相同的演算法
+  hue = ((hue & 0xffff) * 1530 + 32768) >> 16;
+  let r, g, b;
+  if (hue < 510) { b = 0; if (hue < 255) { r = 255; g = hue; } else { r = 510 - hue; g = 255; } }
+  else if (hue < 1020) { r = 0; if (hue < 765) { g = 255; b = hue - 510; } else { g = 1020 - hue; b = 255; } }
+  else if (hue < 1530) { g = 0; if (hue < 1275) { r = hue - 1020; b = 255; } else { r = 255; b = 1530 - hue; } }
+  else { r = 255; g = b = 0; }
+  const v1 = 1 + val, s1 = 1 + sat, s2 = 255 - sat;
+  const ch = x => ((((x * s1) >> 8) + s2) * v1) >> 8 & 255;
+  return (ch(r) << 16) | (ch(g) << 8) | ch(b);
+}
+
+function makeSim(run){
+  const t0 = performance.now(); let last = t0, buf = [], n = 0;
+  const idx = i => Math.trunc(Number(i));
+  const toCol = c => (Number(c) >>> 0) & 0xffffff;
+  const S = {
+    begin(num, pin){ n = num; buf = new Array(n).fill(0); view.pin = pin; view.bright = 255; run.inited = true; layoutStrip(n); view.shown = new Array(n).fill(0); requestDraw(); },
+    need(){ if (!run.inited) throw new Error('請先在「當開始時」放入「初始化燈條」積木'); },
+    setBrightness(v){ S.need(); view.bright = Math.max(0, Math.min(255, Math.trunc(v) & 255)); },
+    setPixel(i, c){ S.need(); run.touched = true; i = idx(i); if (i >= 0 && i < n) buf[i] = toCol(c); },
+    fill(c){ S.need(); run.touched = true; buf.fill(toCol(c)); },
+    clear(){ S.need(); buf.fill(0); },
+    show(){ S.need(); run.shows++; view.shown = buf.slice(); requestDraw(); },
+    rainbow(a, b){ S.need(); run.touched = true; a = Math.trunc(a); b = Math.trunc(b); for (let i = 0; i < n; i++) { const h = ((Math.trunc(a + (b - a) * i / n) % 360) + 360) % 360; buf[i] = hsv16(h * 182, 255, 255); } },
+    shift(k){ S.need(); k = Math.trunc(k); const o = buf.slice(); for (let i = 0; i < n; i++) { const j = i - k; buf[i] = j >= 0 && j < n ? o[j] : 0; } },
+    rotate(k){ S.need(); if (!n) return; k = ((Math.trunc(k) % n) + n) % n; const o = buf.slice(); for (let i = 0; i < n; i++) buf[(i + k) % n] = o[i]; },
+    numPixels(){ return n; },
+    color(r, g, b){ return ((r & 255) << 16) | ((g & 255) << 8) | (b & 255); },
+    hsv(h, s, v){ return hsv16(Math.trunc(h * 182), Math.trunc(s * 255 / 100) & 255, Math.trunc(v * 255 / 100) & 255); },
+    random(a, b){ a = Math.trunc(a); b = Math.trunc(b); if (a > b) [a, b] = [b, a]; return a + Math.floor(Math.random() * (b - a + 1)); },
+    div(a, b){ return b == 0 ? 0 : Math.trunc(a / b); },
+    map(x, a, b, c, d){ return a == b ? c : Math.trunc((x - a) * (d - c) / (b - a)) + c; },
+    millis(){ return Math.floor(performance.now() - t0); },
+    delay(ms){
+      return new Promise((res, rej) => {
+        const o = {rej}; o.t = setTimeout(() => { run.pend.delete(o); res(); }, Math.max(0, Number(ms) || 0));
+        run.pend.add(o);
+      }).then(() => { last = performance.now(); if (run.stopped) throw STOP; });
+    },
+    async tick(force){
+      if (run.stopped) throw STOP;
+      const now = performance.now();
+      if (force || now - last > 15) { await new Promise(r => setTimeout(r, 0)); last = performance.now(); if (run.stopped) throw STOP; }
+    }
+  };
+  return S;
+}
+
+let run = null;
+function stopRun(clearLeds){
+  if (run) { run.stopped = true; for (const o of run.pend) { clearTimeout(o.t); o.rej(STOP); } run.pend.clear(); clearTimeout(run.hintT); }
+  run = null;
+  $('live').classList.remove('on'); $('state').textContent = '已停止'; $('runBtn').querySelector('span').textContent = '執行模擬';
+  if (clearLeds) { view.shown = view.shown.map(() => 0); requestDraw(); }
+}
+async function startRun(){
+  stopRun(true);
+  const r = {stopped:false, pend:new Set(), shows:0, inited:false, touched:false};
+  run = r; setHint('');
+  $('live').classList.add('on'); $('state').textContent = '執行中'; $('runBtn').querySelector('span').textContent = '重新執行';
+  r.hintT = setTimeout(() => { if (run === r && r.touched && !r.shows) setHint('燈還沒亮？設定顏色後要接一個「顯示 (更新燈條)」積木。'); }, 1500);
+  try {
+    const code = genJs(ws);
+    const AsyncFn = Object.getPrototypeOf(async function(){}).constructor;
+    await new AsyncFn('sim', code)(makeSim(r));
+    if (run === r) { stopRun(false); }
+  } catch (e) {
+    if (e === STOP) return;
+    if (run === r) stopRun(false);
+    setHint('執行時發生問題：' + (e && e.message || e));
+  }
+}
+function setHint(t){ $('hint').textContent = t; }
+
+/* ---------- 工具箱與工作區 ---------- */
+const num = v => ({shadow:{type:'math_number', fields:{NUM:v}}});
+const col = h => ({shadow:{type:'color_picker', fields:{COLOR:h}}});
+const toolbox = {kind:'categoryToolbox', contents:[
+  {kind:'category', name:'程式結構', colour:C_STRUCT, contents:[{kind:'block',type:'arduino_setup'},{kind:'block',type:'arduino_loop'}]},
+  {kind:'category', name:'燈條', colour:C_NP, contents:[
+    {kind:'block',type:'np_init'},
+    {kind:'block',type:'np_brightness',inputs:{VALUE:num(50)}},
+    {kind:'block',type:'np_set_pixel',inputs:{INDEX:num(0),COLOR:col('#ff0000')}},
+    {kind:'block',type:'np_fill',inputs:{COLOR:col('#00ff00')}},
+    {kind:'block',type:'np_show'},
+    {kind:'block',type:'np_clear'},
+    {kind:'block',type:'np_rainbow',inputs:{FROM:num(1),TO:num(360)}},
+    {kind:'block',type:'np_rotate',inputs:{N:num(1)}},
+    {kind:'block',type:'np_shift',inputs:{N:num(1)}},
+    {kind:'block',type:'np_num'}]},
+  {kind:'category', name:'顏色', colour:C_COLOR, contents:[
+    {kind:'block',type:'color_picker'},
+    {kind:'block',type:'color_named'},
+    {kind:'block',type:'color_rgb',inputs:{R:num(255),G:num(0),B:num(0)}},
+    {kind:'block',type:'color_hsv',inputs:{H:num(120),S:num(100),V:num(100)}},
+    {kind:'block',type:'color_random'}]},
+  {kind:'category', name:'時間', colour:C_TIME, contents:[{kind:'block',type:'time_delay',inputs:{MS:num(500)}},{kind:'block',type:'time_millis'}]},
+  {kind:'category', name:'迴圈', categorystyle:'loop_category', contents:[
+    {kind:'block',type:'controls_repeat_ext',inputs:{TIMES:num(10)}},
+    {kind:'block',type:'controls_for',inputs:{FROM:num(0),TO:num(29),BY:num(1)}},
+    {kind:'block',type:'controls_whileUntil'},
+    {kind:'block',type:'controls_flow_statements'}]},
+  {kind:'category', name:'邏輯', categorystyle:'logic_category', contents:[
+    {kind:'block',type:'controls_if'},{kind:'block',type:'controls_if',extraState:{hasElse:true}},
+    {kind:'block',type:'logic_compare'},{kind:'block',type:'logic_operation'},{kind:'block',type:'logic_negate'},{kind:'block',type:'logic_boolean'}]},
+  {kind:'category', name:'數學', categorystyle:'math_category', contents:[
+    {kind:'block',type:'math_number'},
+    {kind:'block',type:'math_arithmetic',inputs:{A:num(1),B:num(1)}},
+    {kind:'block',type:'math_modulo',inputs:{DIVIDEND:num(10),DIVISOR:num(2)}},
+    {kind:'block',type:'math_random_int',inputs:{FROM:num(0),TO:num(29)}},
+    {kind:'block',type:'math_constrain',inputs:{VALUE:num(50),LOW:num(0),HIGH:num(255)}},
+    {kind:'block',type:'math_map',inputs:{VALUE:num(512),FL:num(0),FH:num(1023),TL:num(0),TH:num(255)}}]},
+  {kind:'category', name:'變數', categorystyle:'variable_category', custom:'VARIABLE'}
+]};
+const theme = Blockly.Theme.defineTheme('xmas', {base:Blockly.Themes.Classic,
+  componentStyles:{workspaceBackgroundColour:'#f5f7f4', toolboxBackgroundColour:'#14382a', toolboxForegroundColour:'#ffffff', flyoutBackgroundColour:'#e4ebe6', flyoutOpacity:.96, scrollbarColour:'#9db0a5', insertionMarkerColour:'#d7263d'},
+  fontStyle:{family:'"Noto Sans TC", system-ui, sans-serif', weight:'700', size:12}});
+const ws = Blockly.inject('blockly', {toolbox, theme, renderer:'zelos', sounds:false, trashcan:false,
+  grid:{spacing:24, length:2, colour:'#dfe6e0', snap:true},
+  zoom:{controls:false, wheel:true, startScale:0.8, maxScale:2, minScale:0.4},
+  move:{scrollbars:true, drag:true, wheel:false},
+  maxInstances:{arduino_setup:1, arduino_loop:1}});
+ws.addChangeListener(Blockly.Events.disableOrphans);
+
+/* ---------- 範例程式 ---------- */
+function B(type, fields, inputs, extra){
+  const o = {type}; if (fields) o.fields = fields;
+  if (inputs) { o.inputs = {}; for (const [k, v] of Object.entries(inputs)) o.inputs[k] = {block: Array.isArray(v) ? chain(v) : v}; }
+  return Object.assign(o, extra);
+}
+function chain(a){ for (let i = a.length - 2; i >= 0; i--) a[i].next = {block:a[i+1]}; return a[0]; }
+const N = v => B('math_number', {NUM:v}), VI = () => B('variables_get', {VAR:{id:'var_i'}});
+const last = () => B('math_arithmetic', {OP:'MINUS'}, {A:B('np_num'), B:N(1)});
+const init = (n = 30) => B('np_init', {PIN:'6', NUM:n}), bright = v => B('np_brightness', null, {VALUE:N(v)});
+const show = () => B('np_show'), wait = ms => B('time_delay', null, {MS:N(ms)});
+const setPx = (i, c) => B('np_set_pixel', null, {INDEX:i, COLOR:c}), named = c => B('color_named', {C:c});
+const forI = body => B('controls_for', {VAR:{id:'var_i'}}, {FROM:N(0), TO:last(), BY:N(1), DO:body});
+const varI = [{name:'i', id:'var_i'}];
+function program(setup, loop, variables){
+  const s = B('arduino_setup', null, setup.length ? {DO:setup} : null, {x:40, y:30, deletable:false});
+  const l = B('arduino_loop', null, loop.length ? {DO:loop} : null, {x:40, y:60 + 70 * Math.max(2, setup.length + 1), deletable:false});
+  return {blocks:{languageVersion:0, blocks:[s, l]}, variables};
+}
+const alt = (a, b) => [forI([B('controls_if', null, {IF0:B('logic_compare', {OP:'EQ'}, {A:B('math_modulo', null, {DIVIDEND:VI(), DIVISOR:N(2)}), B:N(0)}), DO0:[setPx(VI(), named(a))], ELSE:[setPx(VI(), named(b))]}, {extraState:{hasElse:true}})]), show(), wait(500)];
+const SAMPLES = {
+  blank: () => program([init(), bright(50)], []),
+  blink: () => program([init(), bright(60)], [...alt('RED','GREEN'), ...alt('GREEN','RED')], varI),
+  rainbow: () => program([init(), bright(50), B('np_rainbow', null, {FROM:N(1), TO:N(360)}), show()], [B('np_rotate', null, {N:N(1)}), show(), wait(60)]),
+  stars: () => program([init(), bright(80)], [B('np_fill', null, {COLOR:B('color_rgb', null, {R:N(0), G:N(40), B:N(0)})}), B('controls_repeat_ext', null, {TIMES:N(3), DO:[setPx(B('math_random_int', null, {FROM:N(0), TO:last()}), named('WARM'))]}), show(), wait(200)]),
+  stack: () => program([init(), bright(60)], [B('np_clear'), show(), forI([setPx(VI(), B('color_hsv', null, {H:B('math_arithmetic', {OP:'MULTIPLY'}, {A:VI(), B:N(12)}), S:N(100), V:N(100)})), show(), wait(80)]), wait(800)], varI)
+};
+
+function loadState(state){
+  stopRun(true);
+  Blockly.Events.disable();
+  try { ws.clear(); Blockly.serialization.workspaces.load(state, ws); }
+  finally { Blockly.Events.enable(); }
+  if (!ws.getBlocksByType('arduino_setup').length || !ws.getBlocksByType('arduino_loop').length) {
+    const cur = Blockly.serialization.workspaces.save(ws), d = SAMPLES.blank().blocks.blocks;
+    cur.blocks = cur.blocks || {languageVersion:0, blocks:[]};
+    if (!ws.getBlocksByType('arduino_setup').length) cur.blocks.blocks.push(d[0]);
+    if (!ws.getBlocksByType('arduino_loop').length) cur.blocks.blocks.push(Object.assign(d[1], {x:420}));
+    ws.clear(); Blockly.serialization.workspaces.load(cur, ws);
+  }
+  ws.getTopBlocks(false).forEach(b => { if (b.type !== 'arduino_setup' && b.type !== 'arduino_loop') return; b.setDeletable(false); });
+  ws.scrollCenter(); update();
+}
+
+/* ---------- 更新程式碼面板 ---------- */
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function highlight(src){
+  return esc(src).replace(/(\/\/.*$)|(^#\w+)|\b(void|long|int|uint8_t|uint32_t|for|if|else|while|break|continue|true|false|return)\b|\b(\d+L?)\b/gm,
+    (m, c, p, k, n) => c ? `<span class="c">${c}</span>` : p ? `<span class="p">${p}</span>` : k ? `<span class="k">${k}</span>` : `<span class="n">${n}</span>`);
+}
+let cpp = '', updT = 0;
+function update(){
+  const r = genCpp(ws); cpp = r.code;
+  $('code').innerHTML = highlight(cpp);
+  if (!run) {
+    if (r.info) { view.pin = r.info.pin; layoutStrip(Number(r.info.n)); }
+    view.bright = 255; requestDraw();
+    const inits = ws.getBlocksByType('np_init').filter(b => b.isEnabled()).length;
+    setHint(!r.info ? '請從「燈條」拿「初始化燈條」放進「當開始時」。' : inits > 1 ? '只需要一個「初始化燈條」積木。' : '');
+  }
+  try { localStorage.setItem(STORE, JSON.stringify(Blockly.serialization.workspaces.save(ws))); } catch (e) {}
+}
+ws.addChangeListener(e => { if (e.isUiEvent) return; clearTimeout(updT); updT = setTimeout(update, 120); });
+
+/* ---------- 對話框與按鈕 ---------- */
+function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 1800); }
+function modal(title, bodyHtml, buttons){
+  $('mTitle').textContent = title; $('mBody').innerHTML = bodyHtml; $('mBtns').innerHTML = '';
+  for (const [label, fn, cls] of buttons) {
+    const b = document.createElement('button'); b.className = 'btn ' + (cls || ''); b.textContent = label;
+    b.addEventListener('click', () => { if (fn && fn() === false) return; closeModal(); }); $('mBtns').append(b);
+  }
+  $('modal').hidden = false; $('mBtns').lastChild.focus();
+}
+function closeModal(){ $('modal').hidden = true; }
+$('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
+async function copyText(text, el){
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) { if (el) { el.focus(); el.select(); try { return document.execCommand('copy'); } catch (_) {} } return false; }
+}
+
+$('runBtn').addEventListener('click', startRun);
+$('stopBtn').addEventListener('click', () => { stopRun(true); update(); });
+$('copyBtn').addEventListener('click', async () => {
+  if (await copyText(cpp)) toast('已複製，貼到 Arduino IDE 吧！');
+  else { const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('code')); sel.removeAllRanges(); sel.addRange(rg); toast('已選取程式碼，請按 Ctrl+C 複製'); }
+});
+$('sample').addEventListener('change', e => {
+  const k = e.target.value; e.target.value = ''; if (!k) return;
+  const name = e.target.querySelector(`option[value="${k}"]`).textContent;
+  modal('載入「' + name + '」？', '<p>目前工作區的積木會被取代。想保留的話，先按「取消」再用「儲存」。</p>', [['取消', null, 'alt'], ['載入', () => { loadState(SAMPLES[k]()); toast('已載入範例，按「執行模擬」看看'); }, 'run']]);
+});
+$('saveBtn').addEventListener('click', () => {
+  const json = JSON.stringify(Blockly.serialization.workspaces.save(ws));
+  modal('儲存作品', '<p class="note">複製下面這段文字，貼到記事本存檔；或下載成檔案。之後用「開啟」就能還原。</p><textarea id="saveTxt" readonly></textarea>',
+    [['關閉', null, 'alt'], ['下載檔案', () => {
+      const name = '聖誕燈條作品.json';
+      if (dl) { dl.save({filename:name, data:json}).then(() => toast('已下載'), e => { if (e && e.code !== 'declined') toast('這裡無法下載，請改用「複製」'); }); return false; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], {type:'application/json'})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return false;
+    }],['複製', () => { copyText(json, $('saveTxt')).then(ok => toast(ok ? '已複製' : '請手動選取文字複製')); return false; }, 'run']]);
+  $('saveTxt').value = json;
+});
+$('openBtn').addEventListener('click', () => {
+  modal('開啟作品', '<p class="note">選擇之前下載的 .json 檔，或把儲存的文字貼在下面。</p><p><input type="file" id="openFile" accept=".json,application/json,text/plain"></p><textarea id="openTxt" placeholder="或在這裡貼上作品文字"></textarea><p class="hint" id="openErr" style="color:var(--red)"></p>',
+    [['取消', null, 'alt'], ['載入', () => {
+      try { loadState(JSON.parse($('openTxt').value)); toast('已載入作品'); }
+      catch (e) { $('openErr').textContent = '內容看起來不是這個網頁儲存的作品，請再確認。'; return false; }
+    }, 'run']]);
+  $('openFile').addEventListener('change', async e => { const f = e.target.files[0]; if (f) $('openTxt').value = await f.text(); });
+});
+$('zin').addEventListener('click', () => ws.zoomCenter(1));
+$('zout').addEventListener('click', () => ws.zoomCenter(-1));
+$('zfit').addEventListener('click', () => ws.zoomToFit());
+for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => {
+  for (const o of document.querySelectorAll('.tab')) { const on = o === t; o.setAttribute('aria-selected', on); $(o.getAttribute('aria-controls')).hidden = !on; }
+});
+new ResizeObserver(() => Blockly.svgResize(ws)).observe($('wsWrap'));
+
+/* ---------- 啟動 ---------- */
+let dl = null;
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(d => { dl = d; }, () => {});
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
+try { loadState(saved || SAMPLES.blank()); } catch (e) { loadState(SAMPLES.blank()); }
+window.__app = {ws, genCpp, genJs, SAMPLES, loadState, startRun, stopRun, view};
+}
+</script>
+</body>
+</html>
