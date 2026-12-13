@@ -83,13 +83,30 @@ pre{margin:0;overflow-x:auto;background:var(--codebg);border:1px solid var(--lin
   .pane{max-height:none;overflow:visible}
 }
 @media(prefers-reduced-motion:reduce){.lens,.toast{transition:none}}
+.btn.snow{background:#22345a}
+#w3d{position:fixed;inset:0;z-index:90;background:#03060d;color:#e6eefc}
+#w3d[hidden]{display:none}
+#w3dCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.w3d-bar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px max(2vw,14px);background:linear-gradient(#03060dcc,#03060d00);pointer-events:none}
+.w3d-bar>*{pointer-events:auto}
+.w3d-bar h2{margin:0 auto 0 0;font-size:20px;font-weight:900;display:flex;align-items:center;gap:10px}
+.w3d-bar h2 small{font-size:13px;font-weight:500;color:#9fb2d6}
+.w3d-hint{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:#0b1426e6;border:1px solid #2a3d63;border-radius:12px;padding:8px 14px;font-size:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 28px)}
+.w3d-hint[hidden]{display:none}
+.w3d-angle{display:flex;align-items:center;gap:8px;background:#0b1426cc;border:1px solid #2a3d63;border-radius:10px;padding:4px 10px;font-size:14px}
+.w3d-angle input[type=range]{width:180px;accent-color:#ffcf5c}
+.w3d-angle output{min-width:4.6em;font-variant-numeric:tabular-nums;font-weight:700;color:#ffcf5c}
+.w3d-angle .btn{min-height:30px;padding:0 10px;font-size:13px;background:#22345a}
+.w3d-hint .btn{min-height:36px;padding:0 12px;font-size:14px;background:var(--red)}
 </style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
 <header>
   <h1><svg class="tree" viewBox="0 0 26 30" aria-hidden="true"><path d="M13 1 3 12h5l-6 8h6l-5 6h20l-5-6h6l-6-8h5z" fill="#2f8a5c"/><rect x="11" y="26" width="4" height="4" fill="#7a4b2a"/><circle cx="9" cy="17" r="1.6" fill="#d7263d"/><circle cx="16" cy="12" r="1.6" fill="#f2b134"/><circle cx="17" cy="21" r="1.6" fill="#fff"/><circle cx="13" cy="2" r="2" fill="#f2b134"/></svg>聖誕燈條積木<small>Arduino × NeoPixel</small></h1>
   <button class="btn run" id="runBtn"><svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg><span>執行模擬</span></button>
   <button class="btn stop" id="stopBtn"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/></svg>停止</button>
+  <button class="btn snow" id="w3dBtn"><span aria-hidden="true">❄</span>3D 雪夜</button>
   <select id="sample" aria-label="載入範例">
     <option value="">範例程式…</option>
     <option value="blink">聖誕樹紅綠閃爍</option>
@@ -158,6 +175,23 @@ pre{margin:0;overflow-x:auto;background:var(--codebg);border:1px solid var(--lin
   </aside>
 </main>
 <div class="overlay" id="modal" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h2 id="mTitle"></h2><div id="mBody"></div><div class="row" id="mBtns"></div></div></div>
+<div id="w3d" hidden role="dialog" aria-modal="true" aria-label="3D 雪夜">
+  <canvas id="w3dCanvas"></canvas>
+  <div class="w3d-bar">
+    <h2>❄ 3D 雪夜<small>300 顆燈泡・黃金角聖誕樹｜拖曳旋轉、滾輪縮放</small></h2>
+    <button class="btn snow" id="w3dView">🌻 俯視（向日葵）</button>
+    <label class="w3d-angle" title="每一顆燈泡比上一顆多轉幾度（黃金角約 137.5°）">排列角度
+      <input type="range" id="w3dAngle" min="0" max="360" step="0.1" value="137.5">
+      <output id="w3dAngleVal" for="w3dAngle">137.5°</output>
+      <button type="button" class="btn" id="w3dAngleReset">黃金角</button>
+    </label>
+    <span><span class="dotlive" id="w3dLive"></span><b id="w3dState">已停止</b></span>
+    <button class="btn run" id="w3dRun"><svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg>重新執行</button>
+    <button class="btn stop" id="w3dStop"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/></svg>停止</button>
+    <button class="btn" id="w3dExit">離開 3D (Esc)</button>
+  </div>
+  <div class="w3d-hint" id="w3dHint" hidden><span id="w3dHintTxt"></span><button class="btn" id="w3dTo300">改成 300 顆</button></div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/blockly@11.2.1/blockly.min.js"></script>
@@ -170,6 +204,12 @@ const STORE = 'xmas-neopixel-blocks.v1';
 const C_STRUCT = '#2f8a5c', C_NP = '#d7263d', C_COLOR = '#d98a00', C_TIME = '#2a7ab0';
 
 /* ---------- 積木定義 ---------- */
+// 變數積木改成 Scratch 的說法
+Object.assign(Blockly.Msg, {
+  VARIABLES_SET:'變數 %1 設為 %2', VARIABLES_SET_TOOLTIP:'把變數設成這個值',
+  MATH_CHANGE_TITLE:'變數 %1 改變 %2', MATH_CHANGE_TOOLTIP:'把變數加上這個數(負數就是減少)',
+  VARIABLES_SET_CREATE_GET:'建立「%1」積木', VARIABLES_GET_CREATE_SET:'建立「變數 %1 設為」積木'
+});
 const hasColourField = typeof window.registerFieldColour === 'function';
 if (hasColourField) window.registerFieldColour();
 const NAMED = {RED:['紅',255,0,0],ORANGE:['橙',255,100,0],YELLOW:['黃',255,200,0],GREEN:['綠',0,255,0],CYAN:['青',0,200,255],BLUE:['藍',0,0,255],PURPLE:['紫',160,0,255],PINK:['粉紅',255,60,120],WHITE:['白',255,255,255],WARM:['暖白',255,160,60],BLACK:['黑(熄滅)',0,0,0]};
@@ -185,8 +225,8 @@ Blockly.defineBlocksWithJsonArray([
   {type:'np_show', message0:'顯示 (更新燈條)', colour:C_NP, ...stmt, tooltip:'把設定好的顏色送到燈條，燈才會改變'},
   {type:'np_clear', message0:'清除全部燈', colour:C_NP, ...stmt},
   {type:'np_rainbow', message0:'彩虹 色相從 %1 到 %2', args0:[{type:'input_value',name:'FROM',check:'Number'},{type:'input_value',name:'TO',check:'Number'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'色相 0~360：0 紅、120 綠、240 藍'},
-  {type:'np_shift', message0:'燈光平移 %1 格', args0:[{type:'input_value',name:'N',check:'Number'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'往編號大的方向移動，空出來的燈熄滅；負數往回移'},
-  {type:'np_rotate', message0:'燈光旋轉 %1 格', args0:[{type:'input_value',name:'N',check:'Number'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'像跑馬燈一樣，最後一顆會繞回第 0 顆'},
+  {type:'np_shift', message0:'LED 平移 %1 格', args0:[{type:'input_value',name:'N',check:'Number'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'往編號大的方向移動，空出來的燈熄滅；負數往回移'},
+  {type:'np_rotate', message0:'LED 循環 %1 格', args0:[{type:'input_value',name:'N',check:'Number'}], inputsInline:true, colour:C_NP, ...stmt, tooltip:'像跑馬燈一樣，最後一顆會繞回第 0 顆'},
   {type:'np_num', message0:'燈數', output:'Number', colour:C_NP},
   hasColourField
     ? {type:'color_picker', message0:'%1', args0:[{type:'field_colour',name:'COLOR',colour:'#ff0000'}], output:null, colour:C_COLOR}
@@ -281,7 +321,7 @@ void shiftPixels(int k) {
   if (k > 0) { memmove(p + k * 3, p, (n - k) * 3); memset(p, 0, k * 3); }
   else if (k < 0) { k = -k; memmove(p, p + k * 3, (n - k) * 3); memset(p + (n - k) * 3, 0, k * 3); }
 }`,
-  rotate: `// 旋轉：像跑馬燈，最後一顆繞回第 0 顆
+  rotate: `// 循環：像跑馬燈，最後一顆繞回第 0 顆
 void rotatePixels(int k) {
   int n = strip.numPixels();
   uint8_t *p = strip.getPixels();
@@ -493,7 +533,7 @@ const toolbox = {kind:'categoryToolbox', contents:[
     {kind:'block',type:'math_random_int',inputs:{FROM:num(0),TO:num(29)}},
     {kind:'block',type:'math_constrain',inputs:{VALUE:num(50),LOW:num(0),HIGH:num(255)}},
     {kind:'block',type:'math_map',inputs:{VALUE:num(512),FL:num(0),FH:num(1023),TL:num(0),TH:num(255)}}]},
-  {kind:'category', name:'變數', categorystyle:'variable_category', custom:'VARIABLE'}
+  {kind:'category', name:'變數', categorystyle:'variable_category', custom:'VAR_SCRATCH'}
 ]};
 const theme = Blockly.Theme.defineTheme('xmas', {base:Blockly.Themes.Classic,
   componentStyles:{workspaceBackgroundColour:'#f5f7f4', toolboxBackgroundColour:'#14382a', toolboxForegroundColour:'#ffffff', flyoutBackgroundColour:'#e4ebe6', flyoutOpacity:.96, scrollbarColour:'#9db0a5', insertionMarkerColour:'#d7263d'},
@@ -504,6 +544,21 @@ const ws = Blockly.inject('blockly', {toolbox, theme, renderer:'zelos', sounds:f
   move:{scrollbars:true, drag:true, wheel:false},
   maxInstances:{arduino_setup:1, arduino_loop:1}});
 ws.addChangeListener(Blockly.Events.disableOrphans);
+// Scratch 風格的變數分類：建立變數 → 設為 0 → 改變 1 → 各個變數
+ws.registerButtonCallback('CREATE_VAR', b => Blockly.Variables.createVariableButtonHandler(b.getTargetWorkspace()));
+ws.registerToolboxCategoryCallback('VAR_SCRATCH', w => {
+  const vName = v => v.getName ? v.getName() : v.name;
+  const vars = w.getVariablesOfType('').slice().sort((a, b) => vName(a).localeCompare(vName(b)));
+  const items = [{kind:'button', text:'建立變數…', callbackKey:'CREATE_VAR'}];
+  if (!vars.length) return items;
+  const first = {VAR:{id:vars[0].getId()}};
+  items.push(
+    {kind:'block', type:'variables_set', fields:first, inputs:{VALUE:num(0)}},
+    {kind:'block', type:'math_change', fields:first, inputs:{DELTA:num(1)}},
+    {kind:'sep', gap:24},
+    ...vars.map(v => ({kind:'block', type:'variables_get', fields:{VAR:{id:v.getId()}}})));
+  return items;
+});
 
 /* ---------- 範例程式 ---------- */
 function B(type, fields, inputs, extra){
@@ -631,6 +686,217 @@ let saved = null;
 try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
 try { loadState(saved || SAMPLES.blank()); } catch (e) { loadState(SAMPLES.blank()); }
 window.__app = {ws, genCpp, genJs, SAMPLES, loadState, startRun, stopRun, view};
+
+/* ---------- 3D 雪夜：300 顆燈泡的黃金角聖誕樹(俯視是向日葵) ---------- */
+const W3D = {on:false, ready:false, loading:false, hintKey:''};
+const BULBS = 300, GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 約 137.5°
+function glowTexture(THREE, inner, size = 128){
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(inner, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+async function init3D(){
+  const THREE = await import('three');
+  const {OrbitControls} = await import('three/addons/controls/OrbitControls.js');
+  const canvas = $('w3dCanvas');
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  const scene = new THREE.Scene(), SKY = 0x03060d;
+  scene.background = new THREE.Color(SKY);
+  scene.fog = new THREE.FogExp2(SKY, 0.018);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
+  const BASE_Y = 1.2, TREE_H = 14, TREE_R = 6; // 樹底高度、樹高、樹底半徑
+  const VIEWS = {
+    side:{pos:[0, 6, 27], target:[0, BASE_Y + TREE_H * 0.45, 0], fov:50},
+    top:{pos:[0, BASE_Y + TREE_H + 22, 0.01], target:[0, BASE_Y, 0], fov:30}
+  };
+  camera.position.set(...VIEWS.side.pos);
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(...VIEWS.side.target); controls.enableDamping = true;
+  controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 6; controls.maxDistance = 70; controls.update();
+
+  // 月光與環境光
+  scene.add(new THREE.HemisphereLight(0x3a5080, 0x0a0c12, 0.9));
+  const moonLight = new THREE.DirectionalLight(0xa9bfff, 0.6); moonLight.position.set(-30, 40, -20); scene.add(moonLight);
+  const ledLight = new THREE.PointLight(0xffffff, 0, 45, 1); ledLight.position.set(0, BASE_Y + TREE_H * 0.4, 0); scene.add(ledLight);
+
+  // 雪地(微微起伏)
+  const groundGeo = new THREE.PlaneGeometry(240, 240, 120, 120);
+  const gp = groundGeo.attributes.position;
+  for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i); gp.setZ(i, 0.35 * Math.sin(x * 0.21) * Math.cos(y * 0.17) + 0.2 * Math.sin(x * 0.07 + y * 0.11)); }
+  groundGeo.computeVertexNormals();
+  const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({color:0xdde6f4, roughness:1}));
+  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+
+  // 星空與月亮
+  const starPos = [];
+  for (let i = 0; i < 900; i++) { const a = Math.random() * Math.PI * 2, el = 0.08 + Math.random() * 1.4, r = 180; starPos.push(r * Math.cos(el) * Math.cos(a), r * Math.sin(el), r * Math.cos(el) * Math.sin(a)); }
+  const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({color:0xcfdcff, size:1.6, sizeAttenuation:false, fog:false})));
+  const glowTex = glowTexture(THREE, 0.18);
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(THREE, 0.35), color:0xe4ecff, fog:false, transparent:true}));
+  moon.scale.set(22, 22, 1); moon.position.set(-70, 80, -150); scene.add(moon);
+
+  // 遠處的松樹
+  const treeMat = new THREE.MeshStandardMaterial({color:0x0f2c20, roughness:1}), capMat = new THREE.MeshStandardMaterial({color:0xe8eef8, roughness:1});
+  const trunkMat = new THREE.MeshStandardMaterial({color:0x2a1a10, roughness:1});
+  for (let i = 0; i < 26; i++) {
+    let tx, tz;
+    do { const a = Math.random() * Math.PI * 2, d = 16 + Math.random() * 32; tx = Math.cos(a) * d; tz = Math.sin(a) * d - 6; } while (tz > 2 && Math.abs(tx) < 30);
+    const tree = new THREE.Group(); tree.position.set(tx, 0, tz); tree.scale.setScalar(0.8 + Math.random() * 0.9);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 1.2, 8), trunkMat); trunk.position.y = 0.6; tree.add(trunk);
+    [[2.4, 3, 2.6], [1.9, 2.6, 4.2], [1.3, 2.2, 5.6]].forEach(([r, h, y]) => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), treeMat); cone.position.y = y; tree.add(cone);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, h * 0.4, 10), capMat); cap.position.y = y + h * 0.3; tree.add(cap);
+    });
+    scene.add(tree);
+  }
+
+  // 黃金角聖誕樹：圓錐形的樹，燈泡貼著錐面繞
+  const tree = new THREE.Group(); tree.position.y = BASE_Y; scene.add(tree);
+  const trunkM = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, BASE_Y + 0.4, 12), trunkMat); trunkM.position.y = -BASE_Y / 2 + 0.2; tree.add(trunkM);
+  const body = new THREE.Mesh(new THREE.ConeGeometry(TREE_R * 0.96, TREE_H, 64, 1), new THREE.MeshStandardMaterial({color:0x0e3326, roughness:.95}));
+  body.position.y = TREE_H / 2; tree.add(body);
+  // 樹頂星星(直立，俯視時只是一條細線，不會擋住中心的燈)
+  const starShape = new THREE.Shape();
+  for (let k = 0; k < 10; k++) { const rr = k % 2 ? 0.32 : 0.75, t = Math.PI / 2 + k * Math.PI / 5; k ? starShape.lineTo(rr * Math.cos(t), rr * Math.sin(t)) : starShape.moveTo(rr * Math.cos(t), rr * Math.sin(t)); }
+  const topStar = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape, {depth:0.12, bevelEnabled:false}), new THREE.MeshBasicMaterial({color:0xffcf5c}));
+  topStar.position.set(0, TREE_H + 0.75, -0.06); tree.add(topStar);
+  const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex, color:0xffcf5c, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, opacity:.5}));
+  starGlow.scale.set(4, 4, 1); starGlow.position.y = TREE_H + 0.75; tree.add(starGlow);
+
+  // 300 顆燈泡：第 i 顆轉 i × 黃金角，離樹軸 R√(i/300)，高度落在錐面上
+  // → 俯視投影剛好是向日葵 (Vogel 螺旋)，側看是一條條斜斜的螺旋；0 號在樹頂
+  const bulbGeo = new THREE.SphereGeometry(0.2, 14, 10);
+  const bulbs = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({color:0xffffff}), BULBS);
+  const glowPos = new Float32Array(BULBS * 3), glowCol = new Float32Array(BULBS * 3), m4 = new THREE.Matrix4();
+  for (let i = 0; i < BULBS; i++) bulbs.setColorAt(i, new THREE.Color(0x111111));
+  tree.add(bulbs);
+  const glowGeo = new THREE.BufferGeometry();
+  glowGeo.setAttribute('position', new THREE.BufferAttribute(glowPos, 3));
+  // 依「每顆多轉幾度」重新排列燈泡(滑桿控制，預設黃金角)
+  W3D.layout = step => {
+    for (let i = 0; i < BULBS; i++) {
+      const r = TREE_R * Math.sqrt((i + 0.5) / BULBS), th = i * step;
+      const x = r * Math.cos(th), z = r * Math.sin(th), y = TREE_H * (1 - r / TREE_R) + 0.15;
+      m4.makeTranslation(x, y, z); bulbs.setMatrixAt(i, m4);
+      glowPos.set([x * 1.02, y, z * 1.02], i * 3);
+    }
+    bulbs.instanceMatrix.needsUpdate = true; glowGeo.attributes.position.needsUpdate = true;
+  };
+  W3D.layout(+$('w3dAngle').value * Math.PI / 180);
+  glowGeo.setAttribute('color', new THREE.BufferAttribute(glowCol, 3));
+  const glow = new THREE.Points(glowGeo, new THREE.PointsMaterial({size:1.3, map:glowTex, vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
+  tree.add(glow);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, opacity:0}));
+  halo.scale.set(30, 30, 1); halo.position.y = TREE_H * 0.4; tree.add(halo);
+
+  // 下雪
+  const FLAKES = 6000, SX = 90, SY = 45, SZ = 90;
+  const snowPos = new Float32Array(FLAKES * 3), snowSpd = new Float32Array(FLAKES), snowPh = new Float32Array(FLAKES);
+  for (let i = 0; i < FLAKES; i++) { snowPos.set([(Math.random() - .5) * SX, Math.random() * SY, (Math.random() - .5) * SZ], i * 3); snowSpd[i] = 0.9 + Math.random() * 1.6; snowPh[i] = Math.random() * 6.28; }
+  const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+  const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({size:0.22, map:glowTexture(THREE, 0.45, 64), color:0xffffff, transparent:true, depthWrite:false, opacity:0.95}));
+  scene.add(snow);
+
+  controls.addEventListener('start', () => { W3D.fly = null; });
+  const tmpV = new THREE.Vector3();
+  W3D.setView = v => { W3D.view = v; W3D.fly = v; $('w3dView').textContent = v === 'top' ? '🎄 側視（聖誕樹）' : '🌻 俯視（向日葵）'; };
+  const tmp = new THREE.Color(), reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  W3D.resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  addEventListener('resize', () => { if (W3D.on) W3D.resize(); });
+
+  W3D.frame = now => {
+    if (!W3D.on) return;
+    requestAnimationFrame(W3D.frame);
+    const dt = Math.min(0.05, (now - W3D.last) / 1000), t = now / 1000; W3D.last = now;
+
+    // 燈泡顏色：跟 2D 模擬器一樣讀 view.shown 與亮度
+    const f = view.bright <= 0 ? 0 : Math.min(1, 0.3 + 0.7 * Math.sqrt(view.bright / 255));
+    let sr = 0, sg = 0, sb = 0;
+    for (let i = 0; i < BULBS; i++) {
+      const c = view.shown[i] || 0;
+      const r = (c >> 16 & 255) / 255 * f, g = (c >> 8 & 255) / 255 * f, b = (c & 255) / 255 * f, mx = Math.max(r, g, b);
+      if (mx > 0) {
+        tmp.setRGB(Math.min(1, r + 0.35 * mx), Math.min(1, g + 0.35 * mx), Math.min(1, b + 0.35 * mx), THREE.SRGBColorSpace);
+        bulbs.setColorAt(i, tmp);
+        tmp.setRGB(r, g, b, THREE.SRGBColorSpace);
+      } else { tmp.setRGB(0.07, 0.07, 0.075, THREE.SRGBColorSpace); bulbs.setColorAt(i, tmp); tmp.setRGB(0, 0, 0); }
+      glowCol[i * 3] = tmp.r; glowCol[i * 3 + 1] = tmp.g; glowCol[i * 3 + 2] = tmp.b;
+      sr += tmp.r; sg += tmp.g; sb += tmp.b;
+    }
+    bulbs.instanceColor.needsUpdate = true; glowGeo.attributes.color.needsUpdate = true;
+    const sum = sr + sg + sb, mxs = Math.max(sr, sg, sb);
+    if (mxs > 0) { ledLight.color.setRGB(sr / mxs, sg / mxs, sb / mxs); halo.material.color.copy(ledLight.color); }
+    ledLight.intensity = Math.min(40, sum / BULBS * 60);
+    halo.material.opacity = Math.min(0.35, sum / BULBS * 0.5);
+
+    // 雪花飄落
+    const sp = reduce ? 0.4 : 1;
+    for (let i = 0; i < FLAKES; i++) {
+      const k = i * 3;
+      snowPos[k + 1] -= snowSpd[i] * dt * sp;
+      snowPos[k] += Math.sin(t * 0.8 + snowPh[i]) * 0.35 * dt * sp;
+      snowPos[k + 2] += Math.cos(t * 0.6 + snowPh[i]) * 0.2 * dt * sp;
+      if (snowPos[k + 1] < 0) { snowPos[k + 1] += SY; snowPos[k] = (Math.random() - .5) * SX; snowPos[k + 2] = (Math.random() - .5) * SZ; }
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+    if (W3D.fly) { // 鏡頭飛到俯視 / 側視
+      const v = VIEWS[W3D.fly], k = reduce ? 1 : Math.min(1, dt * 3);
+      camera.position.lerp(tmpV.set(...v.pos), k); controls.target.lerp(tmpV.set(...v.target), k);
+      camera.fov += (v.fov - camera.fov) * k; camera.updateProjectionMatrix();
+      if (camera.position.distanceTo(tmpV.set(...v.pos)) < 0.05) W3D.fly = null;
+    }
+
+    sync3DUi();
+    controls.update();
+    renderer.render(scene, camera);
+  };
+  W3D.ready = true;
+}
+function sync3DUi(){
+  const on = !!run;
+  $('w3dLive').classList.toggle('on', on); $('w3dState').textContent = on ? '執行中' : '已停止';
+  const n = view.els.length, err = $('hint').textContent.startsWith('執行時發生問題') ? $('hint').textContent : '';
+  const key = err || (n < BULBS ? 'n' + n : '');
+  if (key === W3D.hintKey) return;
+  W3D.hintKey = key;
+  $('w3dHint').hidden = !key;
+  $('w3dTo300').hidden = !!err || !n;
+  $('w3dHintTxt').textContent = err || (n ? `程式的燈數是 ${n} 顆，只有前 ${n} 顆會亮。` : '請先在「當開始時」放入「初始化燈條」積木。');
+}
+async function open3D(){
+  if (!W3D.ready) {
+    if (W3D.loading) return;
+    W3D.loading = true; toast('正在載入 3D 世界…');
+    try { await init3D(); } catch (e) { console.error(e); toast('3D 世界載入失敗，請確認網路連線'); return; } finally { W3D.loading = false; }
+  }
+  $('w3d').hidden = false; W3D.on = true; W3D.hintKey = '-';
+  W3D.resize(); W3D.last = performance.now(); requestAnimationFrame(W3D.frame);
+  if (!run) startRun();
+  $('w3dExit').focus();
+}
+function close3D(){ W3D.on = false; $('w3d').hidden = true; $('w3dBtn').focus(); }
+$('w3dBtn').addEventListener('click', open3D);
+$('w3dExit').addEventListener('click', close3D);
+$('w3dView').addEventListener('click', () => W3D.setView(W3D.view === 'top' ? 'side' : 'top'));
+function setAngle(deg){
+  $('w3dAngle').value = deg;
+  $('w3dAngleVal').textContent = (+$('w3dAngle').value).toFixed(1) + '°';
+  if (W3D.layout) W3D.layout(+$('w3dAngle').value * Math.PI / 180);
+}
+$('w3dAngle').addEventListener('input', e => setAngle(e.target.value));
+$('w3dAngleReset').addEventListener('click', () => setAngle((GOLDEN * 180 / Math.PI).toFixed(1)));
+$('w3dRun').addEventListener('click', startRun);
+$('w3dStop').addEventListener('click', () => { stopRun(true); update(); });
+$('w3dTo300').addEventListener('click', () => {
+  const b = ws.getBlocksByType('np_init').find(x => x.isEnabled()) || ws.getBlocksByType('np_init')[0];
+  if (!b) return;
+  b.setFieldValue(300, 'NUM'); update(); startRun();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && W3D.on && $('modal').hidden) close3D(); });
 }
 </script>
 </body>
